@@ -4,7 +4,10 @@ const btn=(a,t,c='',n='')=>`<button class="${c}" data-a="${a}" data-n="${n}">${t
 const tags={wait:'Ожидает',work:'Подготовка',ready:'В очереди',oral:'Отвечает',done:'Оценён'}
 const modes={hold:'Выдача приостановлена',open:'Выдача открыта',closed:'Экзамен закрыт'}
 let key=sessionStorage.keyExam||'', state, offset=0, dirty=false, revision, busy=false, editAt=0, warning, conflict=false
-function warn(t){if(box.open){alert(t);return}$('aside').hidden=false;$('aside').textContent=t;clearTimeout(warning);warning=setTimeout(()=>$('aside').hidden=true,5500)}
+function warn(t){if(box.open){
+ let msg=box.querySelector('[role=alert]')
+ if(!msg){msg=document.createElement('p');msg.setAttribute('role','alert');box.prepend(msg)}
+ msg.textContent=t;msg.scrollIntoView({block:'nearest'});return}$('aside').hidden=false;$('aside').textContent=t;clearTimeout(warning);warning=setTimeout(()=>$('aside').hidden=true,5500)}
 function login(){
  main.innerHTML=`<section class="login"><div class="art"><div class="fan"><div class="card"></div><div class="card"></div><div class="card"></div></div><small>ДИСТАНЦИОННЫЙ ЭКЗАМЕН</small><h1>Виртуальная аудитория</h1><p>Пройдите квест «Вектор» или выберите билет и подготовьтесь к защите.</p></div>
  <form id="login"><small>КАФЕДРА &nbsp; / &nbsp; ВХОД</small><h1>Войти в кабинет</h1><p>Студенту нужен личный код от преподавателя. Для управления экзаменом введите ключ преподавателя.</p><label>Код или ключ<input required type="password" name="code" autocomplete="off" placeholder="Введите код доступа"></label><button class="primary">Войти →</button></form></section>`
@@ -86,6 +89,21 @@ async function run(a='state',data={}){
  }finally{busy=false}
 }
 function modal(body){box.innerHTML='<div class="top"><small>КАФЕДРА</small>'+btn('close','Закрыть ×')+'</div>'+body;box.showModal()}
+// Keep focus inside the exam. A real window blur must still lock input.
+function ask(title,description,label,accept){
+ if(paused()||box.open)return
+ const prev=state.me
+ modal('<h2 id="confirmTitle">'+h(title)+'</h2><p>'+h(description)+'</p><div class="actions">'+btn('close','Отмена')+'<button type="button" class="primary" id="acceptAction">'+h(label)+'</button></div>')
+ const yes=$('#acceptAction')
+ yes.onclick=()=>{
+  if(!box.open||paused())return
+  box.close()
+  if(prev.status!==state.me.status||prev.stage!==state.me.stage){
+   warn('Этап уже изменился. Проверьте текущий этап.');return
+  }
+  accept()
+ }
+}
 function teacher(s){
  const list=s.people.map((x,n)=>({...x,n})),count=t=>list.filter(x=>x.status===t).length
  const rows=list.sort((x,y)=>({oral:0,ready:1,work:2,wait:3,done:4}[x.status]-({oral:0,ready:1,work:2,wait:3,done:4}[y.status]))||x.queued-y.queued||x.n-y.n)
@@ -135,7 +153,7 @@ function student(s){
  $('#saved').textContent=conflict?'Конфликт версий. Скопируйте ответ и обновите страницу.':dirty?'Есть несохранённые изменения':'Сохранено'
  }
 }
-$('#exit').onclick=()=>{if(!dirty||confirm('Есть несохранённые изменения. Выйти?')){delete sessionStorage.keyExam;location.reload()}}
+$('#exit').onclick=()=>{const exit=()=>{dirty=false;delete sessionStorage.keyExam;location.reload()};if(!dirty)exit();else ask('Выйти из кабинета?','Несохранённые изменения будут потеряны.','Выйти',exit)}
 document.onsubmit=e=>{e.preventDefault();let data=Object.fromEntries(new FormData(e.target));if(e.target.id==='login'){key=data.code.trim();if(key.length===16)key=key.toUpperCase();run()}else run(e.target.dataset.game==='true'?'createQuest':'create',data)}
 document.onchange=e=>{if(e.target.id==='select')run('state',{id:+e.target.value})}
 document.oninput=e=>{
@@ -154,8 +172,8 @@ document.onclick=e=>{
  else if(a==='allow')run(a,{n,allow:!state.people[n].allowed})
  else if(a==='extra')run(a,{n,extra:$('#extra').value})
  else if(a==='grade'){if(confirm('Сохранить оценку '+b.textContent+'?'))run(a,{n,grade:b.textContent})}
- else if(a==='draw'){if(confirm('Открыть билет и начать отсчёт времени?'))run(a,{slot:n})}
- else if(a==='submit'){if(!conflict&&confirm('Сдать текущий ответ и встать в очередь? Редактирование завершится.'))run(a,{answer:$('#answer').value,rev:revision})}
+ else if(a==='draw'){ask('Открыть билет?','Начнётся отсчёт времени.','Открыть',()=>run(a,{slot:n}))}
+ else if(a==='submit'){if(!conflict)ask('Сдать работу?','После сдачи редактирование завершится, и вы попадёте в очередь на защиту.','Сдать работу',()=>{if(!conflict)run(a,{answer:$('#answer').value,rev:revision})})}
  else if(a in modes){if(a!=='closed'||confirm('Завершить подготовку всех студентов? В очередь попадут последние сохранённые ответы.'))run('mode',{mode:a})}
  else if(a!=='extend'||confirm('Разрешить ещё 5 минут подготовки? Студент выйдет из очереди, если уже сдал ответ.'))run(a,{n})
 }
@@ -190,9 +208,13 @@ document.addEventListener('paste',e=>{
 })
 function play(s,a){
  const p=s.me,st=p.status,work=st==='work',steps=p.steps,done=steps.filter(z=>z.locked).length,ready=done===5
- if(a==='lock'||a==='draw'){room=-1;window.scrollTo(0,0)}
+ if(a==='draw'){room=-1;window.scrollTo(0,0)}
  if(a==='unlock')room=5
- if(p.phased&&work&&room>=0&&room<5&&steps[room].locked&&state?.me?.stage!==p.stage)room=-1
+ if(p.phased&&work&&state?.me?.status==='work'&&p.stage>state.me.stage){
+  if(box.open)box.close()
+  room=p.stage
+  window.scrollTo(0,0)
+ }
  if(!conflict)revision=p.rev
  const sign=JSON.stringify([st,p.allowed,p.limit,s.mode,room,steps.map(z=>[z.locked,z.hint]),p.unlocked,p.grade,s.position,p.manual])
  if(layout!==sign){
@@ -208,7 +230,7 @@ function play(s,a){
  <div class="top"><span>Сдано этапов · ${done} из 5</span>${btn('rules','Правила','ghost')}</div><progress max="5" value="${done}"></progress>
  <div class="rooms">${names.map((name,i)=>{
  let z=steps[i],finished=z?.locked,access=p.phased?i<=p.stage:i<5||ready
- return `<button data-a="room" data-n="${i}" class="unit ${finished?'finished':''}" ${access?'':'disabled'}><span>0${i} ${glyph(i)}</span><b>${name}</b><span>${i===5?(ready?'Открыть отчёт →':'Нужно 5 символов'):!access?'Закрыто':finished?'Сдано · '+z.fragment:z.choices.some(Boolean)?'Продолжить →':'Войти →'}</span></button>`}).join('')}</div>
+ return `<button data-a="room" data-n="${i}" class="unit ${finished?'finished':''}" ${access?'':'disabled'}><span>0${i+1} ${glyph(i)}</span><b>${name}</b><span>${i===5?(ready?'Открыть отчёт →':'Нужно 5 символов'):!access?'Закрыто':finished?'Сдано · '+z.fragment:z.choices.some(Boolean)?'Продолжить →':'Войти →'}</span></button>`}).join('')}</div>
  <p>${ready?'Ключ собран. Перейдите в кабинет руководителя.':p.phased?'Откройте кабинет № '+(p.stage+1)+'. Отсчёт уже идёт.':'Выберите кабинет. Можно пропустить этап и вернуться к нему позже.'}</p></section>`
  }else if(room===5){
  main.innerHTML=heading+`<section><div class="top">${btn('map','← Карта')}<small>06 · Кабинет руководителя</small></div>${p.unlocked?
@@ -240,23 +262,29 @@ document.addEventListener('change',async e=>{
  while(busy)await new Promise(resolve=>setTimeout(resolve,60))
  await run('draft',{room:i,choices})
  pending--
- if($('#sync')&&!pending)$('#sync').textContent=JSON.stringify(getChoices())===JSON.stringify(state.me.steps[i].choices)?'Сохранено':'Не сохранено'
+ if(room===i&&$('#sync')&&!pending)$('#sync').textContent=JSON.stringify(getChoices())===JSON.stringify(state.me.steps[i].choices)?'Сохранено':'Не сохранено'
 })
 function questClick(a,n,b){
  if(a==='newQuest')create(true)
  else if(a==='rules')modal(instructions(state))
- else if(a==='startQuest'){if(confirm('При уходе со страницы или потере фокуса ввод заблокируется до разрешения преподавателя. Запустить таймер?'))run('draw')}
+ else if(a==='startQuest'){ask('Начать экзамен?','При уходе со страницы или потере фокуса ввод заблокируется до разрешения преподавателя.','Запустить таймер',()=>run('draw'))}
  else if(a==='map'||a==='room'){
  if(state.me.phased&&a==='room'&&n>state.me.stage)return true
  if(pending||dirty){warn('Дождитесь сохранения');return true}
  if($('#sync')&&$('#sync').textContent==='Не сохранено'){run('draft',{room,choices:getChoices()});return true}
  room=a==='map'?-1:n;play(state,'navigate');window.scrollTo(0,0)
  }
- else if(a==='hint'){if(!pending&&confirm('Открыть подсказку за 2 балла?'))run('hint',{room})}
+ else if(a==='hint'){if(!pending)ask('Открыть подсказку?','За подсказку вы потеряете 2 балла на этом этапе.','Открыть подсказку',()=>run('hint',{room}))}
  else if(a==='lock'){
- if(pending)warn('Идёт сохранение, повторите через секунду')
- else if(!getChoices().every(Boolean))warn('Выберите все четыре ответа')
- else if(confirm('Сдать этап? Ответы будут зафиксированы.'))run('lock',{room,choices:getChoices()})
+ if(!getChoices().every(Boolean))warn('Выберите все четыре ответа')
+ else {const data={room,choices:getChoices()};ask('Сдать этап '+(room+1)+'?','После сдачи изменить ответы этого этапа нельзя.','Сдать этап',async()=>{
+   const submit=main.querySelector('[data-a="lock"]')
+   submit.disabled=true;submit.textContent='Отправка…'
+   try{
+    while(pending||busy)await new Promise(resolve=>setTimeout(resolve,50))
+    if(!paused()&&state.me.status==='work'&&state.me.stage===data.room)await run('lock',data)
+   }finally{submit.disabled=false;submit.textContent='Сдать этап →'}
+  })}
  }
  else if(a==='cmd'){
  const cmd=Object.entries(state.rooms[2].commands)[n]
