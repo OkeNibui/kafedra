@@ -83,7 +83,7 @@ async function run(a='state',data={}){
  else if(next.fixed&&next.me.ticket)fixedStudent(next)
  else student(next)
  const first=!state
- state=next;syncGuard(a,first);clock()
+ state=next;syncGuard(a,first);clock();showCallNotice(next)
  }catch(err){
  if(!state){key='';delete sessionStorage.keyExam;login()}
  warn(err.name==='TypeError'||err.name==='TimeoutError'?'Нет связи. Проверьте подключение. Повторите действие.':err.message)
@@ -112,7 +112,7 @@ function teacher(s){
  <section><small>${s.quest?'КВЕСТ • ВЕКТОР':'БИЛЕТЫ'} · ${modes[s.mode]} · ${s.minutes} МИН</small><h1>${h(s.title)}</h1><div class="actions">${s.mode!=='open'?btn('open','Открыть выдачу','primary'):btn('hold','Приостановить выдачу')}${s.mode!=='closed'?btn('closed','Завершить подготовку','danger'):''}${btn('codes','↓ Коды входа')}${btn('results','↓ Ведомость')}${s.quest?btn('rules','Правила и баллы'):btn('cards','Все билеты')}</div></section>
  <div class="stats">${[[s.quest?'Не начали':'Свободно билетов',s.deck.filter(Boolean).length],['Готовятся',count('work')],['В очереди',count('ready')],['Оценены',count('done')+' / '+list.length]].map(([t,n])=>`<article>${t}<strong>${n}</strong></article>`).join('')}</div>
  <section><div class="top"><h2>Студенты</h2><small>По очереди защиты</small></div><div class="scroll"><table><thead><tr><th>Студент</th><th>${s.quest?'Этапы · Баллы':'Билет'}</th><th>Осталось</th><th>Статус</th><th>Оценка</th><th>Управление</th></tr></thead><tbody>
- ${rows.map(x=>`<tr><td><em class="${s.now-x.seen<15?'on':''}"></em>${h(x.name)}${x.fio?'<br>'+h(x.fio):''}${x.alerts?.length?'<br><b class="focusFlag">'+(x.blocked&&x.status==='work'?'Ввод заблокирован':'Блокировки')+' · '+x.alerts.length+'</b>':''}</td><td>${s.quest?x.steps.filter(z=>z.locked).length+'/5 · '+(x.score+(x.manual||0))+(x.manual===null?'/80':'/100'):x.ticket||'—'}</td><td>${x.status==='work'?(x.phased?(x.stage<5?'Этап '+(x.stage+1):'Отчёт')+' · '+timer(x.limit):timer(x.end)):'—'}</td><td><span class="pill ${x.status}">${x.status==='wait'&&!x.allowed?'Выдача запрещена':tags[x.status]}</span></td><td>${x.grade||'—'}</td><td>${btn('detail',x.ticket?'Открыть':'Код входа','',x.n)} ${x.status==='wait'?btn('allow',x.allowed?'Запретить':'Разрешить','',x.n):x.status==='ready'&&!count('oral')?btn('call','Вызвать','primary',x.n):''}</td></tr>`).join('')}</tbody></table></div><p>Зелёная точка означает, что кабинет связывался с сервером за последние 15 секунд.</p></section>`
+ ${rows.map(x=>`<tr><td><em class="${s.now-x.seen<15?'on':''}"></em>${h(x.name)}${x.fio?'<br>'+h(x.fio):''}${x.alerts?.length?'<br><b class="focusFlag">'+(x.blocked&&x.status==='work'?'Ввод заблокирован':'Блокировки')+' · '+x.alerts.length+'</b>':''}</td><td>${s.quest?x.steps.filter(z=>z.locked).length+'/5 · '+(x.score+(x.manual||0))+(x.manual===null?'/80':'/100'):x.ticket||'—'}</td><td>${x.status==='work'?(x.phased?(x.stage<5?'Этап '+(x.stage+1):'Отчёт')+' · '+timer(x.limit):timer(x.end)):'—'}</td><td><span class="pill ${x.status}">${x.status==='wait'&&!x.allowed?'Выдача запрещена':tags[x.status]}</span></td><td>${x.grade||'—'}</td><td>${btn('detail',x.ticket?'Открыть':'Код входа','',x.n)} ${x.status==='wait'?btn('allow',x.allowed?'Запретить':'Разрешить','',x.n):x.status==='ready'&&!count('oral')?btn('call','Вызвать','primary',x.n):callButton(x.status,x.n)}</td></tr>`).join('')}</tbody></table></div><p>Зелёная точка означает, что кабинет связывался с сервером за последние 15 секунд.</p></section>`
  if(main.dataset.layout!==html){let left=$('.scroll')?.scrollLeft||0;main.innerHTML=html;main.dataset.layout=html;$('.scroll').scrollLeft=left}
  if(box.open&&$('#focusPanel')&&$('#live'))$('#focusPanel').innerHTML=focusPanel(list[+$('#live').dataset.n],+$('#live').dataset.n)
  if(box.open&&$('#live')){
@@ -126,7 +126,7 @@ function detail(n){
  let x=state.people[n],s=x.status
  modal(`<h2>${h(x.name)}</h2><p>Личный код</p><code>${x.code}</code>${!x.ticket?'':`
  <h3>Билет № ${x.ticket} · ${tags[s]}</h3>${state.fixed?`<div id="focusPanel">${focusPanel(x,n)}</div><div id="live" data-n="${n}" data-rev="${x.rev}">${paperReview(x,state.bank[x.ticket-1],true)}</div>`:`<pre>${h(state.cards[x.ticket-1])}</pre><h3>Ответ студента</h3><pre id="live" data-n="${n}">${h(x.answer)||'Пока пусто'}</pre>`}
- <div class="actions">${['work','ready'].includes(s)?btn('extend','Добавить 5 минут','',n):''}${s==='ready'?btn('call','Вызвать на защиту','primary',n):''}</div>
+ <div class="actions">${['work','ready'].includes(s)?btn('extend','Добавить 5 минут','',n):''}${s==='ready'?btn('call','Вызвать на защиту','primary',n):callButton(s,n)}</div>
  ${s!=='done'?`<label>Дополнительный вопрос для устного ответа<textarea id="extra" maxlength="2000">${h(x.extra)}</textarea></label>${btn('extra','Отправить вопрос','',n)}`:`<pre>${h(x.extra)}</pre>`}
  ${['oral','done'].includes(s)?'<h3>Выставить оценку</h3>'+['2','3','4','5'].map(g=>btn('grade',g,g===x.grade?'primary':'',n)).join(' '):''}`}`)
 }
@@ -146,7 +146,7 @@ function student(s){
  if(!work||!$('#answer')){
  main.innerHTML=`<div class="top"><small>${h(s.title)}</small><b>${tags[t]}</b></div><section class="paper ${state?.me?.status==='wait'?'reveal':''}">
  <div class="top"><h1>Билет № ${p.ticket}</h1><strong id="timer"></strong></div>
- ${work?'':`<h2 class="notice">${t==='ready'?'Ответ принят · Ваше место в очереди — '+s.position:t==='oral'?'Вас вызывают на защиту! Включите микрофон в конференции.':'Ваша оценка — '+p.grade}</h2>`}
+ ${work?'':`<h2 class="notice">${t==='ready'?'Ответ принят · Ваше место в очереди — '+s.position:t==='oral'?'Устная защита':'Ваша оценка — '+p.grade}</h2>`}
  <pre>${h(s.question)}</pre><pre id="question"></pre>
  ${work?`<label>Ваш ответ<textarea maxlength="20000" class="big" id="answer" placeholder="Запишите ответы по пунктам…">${h(p.answer)}</textarea></label><div class="top"><span id="saved"></span>${btn('submit','Готов к ответу →','primary')}</div>`:`<h3>Сданный ответ</h3><pre>${h(p.answer)||'Без письменного ответа'}</pre>`}</section>`
  }
@@ -322,7 +322,7 @@ function reviewQuest(n){
  <h3>Заявка № ${x.variant+100} · ${x.score}/80</h3><p>Данные на момент открытия. Переоткройте карточку для обновления.</p>
  <div id="focusPanel">${focusPanel(x,n)}</div>${trace(x)}${x.review.map(room=>`<details><summary>${room.name} · ${room.locked?room.points+'/16':'Не сдано'} ${room.hint?' · Подсказка':''}</summary>${room.items.map(([q,v,c])=>`<p><b>${h(q)}</b><br>${v===c?'✓':'×'} ${h(v||'Нет ответа')}${v!==c?'<br>Верно — '+h(c):''}</p>`).join('')}</details>`).join('')}
  <h3>Отчёт</h3><pre id="live" data-n="${n}">${h(x.answer)||'Пока пусто'}</pre>
- <div class="actions">${['work','ready'].includes(s)?btn('extend','Добавить 5 минут','',n):''}${s==='ready'?btn('call','Вызвать на защиту','primary',n):''}</div>
+ <div class="actions">${['work','ready'].includes(s)?btn('extend','Добавить 5 минут','',n):''}${s==='ready'?btn('call','Вызвать на защиту','primary',n):callButton(s,n)}</div>
  ${s!=='done'?`<label>Вопрос для устного ответа<textarea id="extra" maxlength="2000">${h(x.extra)}</textarea></label>${btn('extra','Отправить вопрос','',n)}`:'<pre>'+h(x.extra)+'</pre>'}
  ${['oral','done'].includes(s)?'<h3>Защита · до 20 баллов</h3>'+rubric.map((t,i)=>`<label>${t} · 0–5<input type="number" class="part" min="0" max="5" value="${x.parts?.[i]??''}"></label>`).join('')+btn('assess','Рассчитать и сохранить оценку','primary',n):''}`}`)
 }
@@ -460,4 +460,23 @@ function validPaper(){
  return true
 }
 
+function callButton(status,n){
+ return ['work','oral'].includes(status)?btn('notify','Вызвать','primary',n):''
+}
+function showCallNotice(s){
+ const p=s.me
+ const token=p&&['work','ready','oral'].includes(p.status)&&(p.callNotice||(p.status==='oral'?'oral-'+s.id+'-'+p.ticket:''))
+ let bar=$('#callNotice')
+ if(!token||sessionStorage.dismissedCall===token){bar?.remove();return}
+ if(bar?.dataset.token===token)return
+ bar?.remove()
+ bar=document.createElement('div')
+ bar.id='callNotice'
+ bar.dataset.token=token
+ bar.setAttribute('role','alert')
+ bar.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;z-index:900;width:min(680px,94vw);padding:14px 18px;box-sizing:border-box;border-radius:14px;background:#ffdf91;color:#172637;box-shadow:0 5px 28px #0004;font:600 16px/1.4 system-ui'
+ bar.innerHTML='<span>Преподаватель вызывает вас в голосовой чат. Подключитесь на внешней площадке</span><button type="button" style="margin-left:auto;background:#172637;color:white">Понятно</button>'
+ bar.querySelector('button').onclick=()=>{sessionStorage.dismissedCall=token;bar.remove()}
+ document.body.append(bar)
+}
 if(key)run();else login()
