@@ -62,8 +62,22 @@ async function run(a='state',data={}){
  if(state?.quest&&['submit','lock','draft','unlock','hint'].includes(a))data.rev=revision
  busy=true
  try{
- let r=await fetch('https://yzgbatzafodhwjjjkjne.supabase.co/functions/v1/kafedra-api',{method:'POST',keepalive:a==='away',headers:{'Content-Type':'application/json','X-Key':key},body:JSON.stringify({a,id:state?.id,...data}),signal:AbortSignal.timeout(30000)})
- if(!r.ok)throw Error((await r.json()).error)
+ let r
+ for(let attempt=0;;attempt++){
+ try{
+ r=await fetch('https://yzgbatzafodhwjjjkjne.supabase.co/functions/v1/kafedra-api',{method:'POST',keepalive:a==='away',headers:{'Content-Type':'application/json','X-Key':key},body:JSON.stringify({a,id:state?.id,...data}),...(typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(a==='state'?12000:30000)}:{})})
+ if(!r.ok){
+ const detail=await r.json().catch(()=>({}))
+ const ex=Error(detail.error||'Ошибка сервера HTTP '+r.status)
+ ex.transient=[408,429,500,502,503,504].includes(r.status)
+ throw ex
+ }
+ break
+ }catch(ex){
+ if(a!=='state'||attempt>=1||!(ex.transient||['TimeoutError','TypeError','AbortError'].includes(ex.name)))throw ex
+ await new Promise(resolve=>setTimeout(resolve,500+Math.random()*800))
+ }
+ }
  if(['results','codes'].includes(a)){
  let l=document.createElement('a');l.href=URL.createObjectURL(workbook(await r.json(),a));l.download=(a==='codes'?'Коды':'Ведомость')+'.xlsx';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),15000);return}
  let next=await r.json()
@@ -86,7 +100,7 @@ async function run(a='state',data={}){
  state=next;syncGuard(a,first);clock();showCallNotice(next)
  }catch(err){
  if(!state){key='';delete sessionStorage.keyExam;login()}
- warn(err.name==='TypeError'||err.name==='TimeoutError'?'Нет связи. Проверьте подключение. Повторите действие.':err.message)
+ warn(err.name==='TimeoutError'?'Сервер не ответил вовремя. Проверьте сохранение.':err instanceof TypeError&&/fetch|network|load failed/i.test(err.message)?'Запрос не прошёл. Проверьте соединение и сохранение ответа.':err.message)
  }finally{busy=false}
 }
 function modal(body){box.innerHTML='<div class="top"><small>КАФЕДРА</small>'+btn('close','Закрыть ×')+'</div>'+body;box.showModal()}
@@ -107,13 +121,14 @@ function ask(title,description,label,accept){
 }
 function teacher(s){
  const list=s.people.map((x,n)=>({...x,n})),count=t=>list.filter(x=>x.status===t).length
- const rows=list.sort((x,y)=>({oral:0,ready:1,work:2,wait:3,done:4}[x.status]-({oral:0,ready:1,work:2,wait:3,done:4}[y.status]))||x.queued-y.queued||x.n-y.n)
+ const rows=list.slice().sort((x,y)=>({oral:0,ready:1,work:2,wait:3,done:4}[x.status]-({oral:0,ready:1,work:2,wait:3,done:4}[y.status]))||x.queued-y.queued||x.n-y.n)
  const html=`<div class="top"><select id="select" aria-label="Экзамен">${s.exams.map(([i,t])=>`<option value="${i}" ${i===s.id?'selected':''}>${h(t)}</option>`).join('')}</select>${btn('newFixed','＋ Защита АС · 20 билетов','primary')}${btn('new','＋ Билеты')}${btn('newQuest','＋ Создать квест','primary')}</div>
  <section><small>${s.quest?'КВЕСТ • ВЕКТОР':'БИЛЕТЫ'} · ${modes[s.mode]} · ${s.minutes} МИН</small><h1>${h(s.title)}</h1><div class="actions">${s.mode!=='open'?btn('open','Открыть выдачу','primary'):btn('hold','Приостановить выдачу')}${s.mode!=='closed'?btn('closed','Завершить подготовку','danger'):''}${btn('codes','↓ Коды входа')}${btn('results','↓ Ведомость')}${s.quest?btn('rules','Правила и баллы'):btn('cards','Все билеты')}</div></section>
  <div class="stats">${[[s.quest?'Не начали':'Свободно билетов',s.deck.filter(Boolean).length],['Готовятся',count('work')],['В очереди',count('ready')],['Оценены',count('done')+' / '+list.length]].map(([t,n])=>`<article>${t}<strong>${n}</strong></article>`).join('')}</div>
  <section><div class="top"><h2>Студенты</h2><small>По очереди защиты</small></div><div class="scroll"><table><thead><tr><th>Студент</th><th>${s.quest?'Этапы · Баллы':'Билет'}</th><th>Осталось</th><th>Статус</th><th>Оценка</th><th>Управление</th></tr></thead><tbody>
  ${rows.map(x=>`<tr><td><em class="${s.now-x.seen<15?'on':''}"></em>${h(x.name)}${x.fio?'<br>'+h(x.fio):''}${x.alerts?.length?'<br><b class="focusFlag">'+(x.blocked&&x.status==='work'?'Ввод заблокирован':'Блокировки')+' · '+x.alerts.length+'</b>':''}</td><td>${s.quest?x.steps.filter(z=>z.locked).length+'/5 · '+(x.score+(x.manual||0))+(x.manual===null?'/80':'/100'):x.ticket||'—'}</td><td>${x.status==='work'?(x.phased?(x.stage<5?'Этап '+(x.stage+1):'Отчёт')+' · '+timer(x.limit):timer(x.end)):'—'}</td><td><span class="pill ${x.status}">${x.status==='wait'&&!x.allowed?'Выдача запрещена':tags[x.status]}</span></td><td>${x.grade||'—'}</td><td>${btn('detail',x.ticket?'Открыть':'Код входа','',x.n)} ${x.status==='wait'?btn('allow',x.allowed?'Запретить':'Разрешить','',x.n):x.status==='ready'&&!count('oral')?btn('call','Вызвать','primary',x.n):callButton(x.status,x.n)}</td></tr>`).join('')}</tbody></table></div><p>Зелёная точка означает, что кабинет связывался с сервером за последние 15 секунд.</p></section>`
  if(main.dataset.layout!==html){let left=$('.scroll')?.scrollLeft||0;main.innerHTML=html;main.dataset.layout=html;$('.scroll').scrollLeft=left}
+ if(box.open&&$('#live')&&(s.id!==state?.id||!list[+$('#live').dataset.n]||list[+$('#live').dataset.n].code!==state.people[+$('#live').dataset.n]?.code||list[+$('#live').dataset.n].ticket!==state.people[+$('#live').dataset.n]?.ticket)){box.close();return}
  if(box.open&&$('#focusPanel')&&$('#live'))$('#focusPanel').innerHTML=focusPanel(list[+$('#live').dataset.n],+$('#live').dataset.n)
  if(box.open&&$('#live')){
  const x=list[+$('#live').dataset.n]
