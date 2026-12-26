@@ -13,7 +13,7 @@ function login(){
  <form id="login"><small>КАФЕДРА &nbsp; / &nbsp; ВХОД</small><h1>Войти в кабинет</h1><p>Студенту нужен личный код от преподавателя. Для управления экзаменом введите ключ преподавателя.</p><label>Код или ключ<input required type="password" name="code" autocomplete="off" placeholder="Введите код доступа"></label><button class="primary">Войти →</button></form></section>`
 }
 let awaiting=null
-function monitoring(){return (state?.me?.phased||state?.me?.fixed) && state.me.status==='work'}
+function monitoring(){return false}
 function paused(){return monitoring() && (awaiting || state.me.blocked)}
 function shield(){
  const cover=$('#guard')
@@ -222,7 +222,7 @@ const rules=`<h2>Как пройти квест</h2><p>Выберите каби
 let room=-1,logs=[],layout='',pending=0
 function instructions(s){
  if(!(s.phased||s.me?.phased))return rules
- return rules.replace(/Выберите кабинет.*?изменить ответы\./,'Внимание! При смене вкладки, сворачивании, обновлении страницы или переходе в другое окно ввод блокируется до разрешения преподавателя. Время продолжает идти. Фиксируются тип события, этап и время. Проходите кабинеты по порядку. На каждый отводится '+(s.minutes*8)+' сек. Таймер идёт и на карте, и без подключения. При досрочной сдаче остаток добавляется к отчёту. На отчёт останется не менее '+(s.minutes*20)+' сек.').replace('Незавершённые этапы дают 0 баллов.','Засчитываются сохранённые решения. Сервер отмечает время выбора и число изменений. В отчёте регистрируются события вставки без чтения буфера. Вставки не влияют на баллы. На видеосвязи объясните решение и пересчитайте RPO по новому условию.')
+ return rules.replace(/Выберите кабинет.*?изменить ответы\./,'При смене вкладки таймер продолжает идти.'+(s.minutes*8)+' сек. Таймер идёт и на карте, и без подключения. При досрочной сдаче остаток добавляется к отчёту. На отчёт останется не менее '+(s.minutes*20)+' сек.').replace('Незавершённые этапы дают 0 баллов.','Засчитываются сохранённые решения. Сервер отмечает время выбора и число изменений. В отчёте регистрируются события вставки без чтения буфера. Вставки не влияют на баллы. На видеосвязи объясните решение и пересчитайте RPO по новому условию.')
 }
 document.addEventListener('paste',e=>{
  if((e.target.id==='answer'&&state?.me?.phased)||(state?.me?.fixed&&e.target.matches('[data-text]')))run('paste')
@@ -289,7 +289,7 @@ function questClick(a,n,b){
  if(a==='newFixed')create('fixed')
  else if(a==='newQuest')create(true)
  else if(a==='rules')modal(instructions(state))
- else if(a==='startQuest'){ask('Начать экзамен?','При уходе со страницы или потере фокуса ввод заблокируется до разрешения преподавателя.','Запустить таймер',()=>run('draw'))}
+ else if(a==='startQuest'){ask('Начать экзамен?','Таймер продолжает идти при смене вкладки.','Запустить таймер',()=>run('draw'))}
  else if(a==='map'||a==='room'){
  if(state.me.phased&&a==='room'&&n>state.me.stage)return true
  if(pending||dirty){warn('Дождитесь сохранения');return true}
